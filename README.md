@@ -25,17 +25,14 @@ Needs `fzf` and `jq`.
 
 ## Keys
 
-herdr plugins can't add items to the tab right-click menu (plugin v1 has no
-native UI), so the entry points are keybindings. Add to `~/.config/herdr/config.toml`:
+Add to `~/.config/herdr/config.toml`, then `herdr server reload-config`:
 
 ```toml
 [[keys.command]]
 key = "prefix+y"
-type = "popup"
-command = "bash ~/.config/herdr/plugins/dgnsrekt.yoke/yoke on"
+type = "plugin_action"
+command = "dgnsrekt.yoke.on"
 description = "yoke a tab alongside"
-width = "50%"
-height = "50%"
 
 [[keys.command]]
 key = "prefix+alt+y"
@@ -50,7 +47,23 @@ command = "dgnsrekt.yoke.off"
 description = "unyoke"
 ```
 
-Then `herdr server reload-config`.
+## Why not the right-click menu?
+
+Chrome puts this in the tab context menu. herdr's tab menu is hardcoded in core
+— `src/app/state.rs`:
+
+```rust
+ContextMenuKind::Tab { .. } => &["New tab", "Rename", "Close"],
+```
+
+`ContextMenuState::items()` returns `&'static [&'static str]`, and there are
+zero plugin references anywhere in `src/ui/menus.rs` or `src/app/input/modal.rs`.
+No plugin can reach that menu today.
+
+herdr *does* already accept `contexts = ["tab"]` on a plugin action (it's in the
+0.7.5 API schema: `global | workspace | tab | pane | selection`), so this
+plugin declares it. The day herdr renders tab-context plugin actions in that
+menu, yoke shows up there with no changes.
 
 ## What it does
 
@@ -72,6 +85,8 @@ things.
 - **The tab id changes on unyoke.** herdr drops the emptied tab, so `off`
   creates a new one and renames it. The label comes back; the id doesn't.
 - **No right-click menu.** See above. Wants a herdr core change.
+- **`on` opens the picker as an overlay pane** because a plugin action runs
+  headless and fzf needs a tty. Overlay closes when you pick or hit Esc.
 
 ## Test
 

@@ -13,14 +13,26 @@ width = "50%"
 height = 20
 command = ["bash", "yoke", "on"]
 
+# `on` needs a tty for the picker, so the action opens the picker pane instead of
+# running fzf headless. contexts include "tab" so these land in the tab context
+# menu the day herdr surfaces plugin actions there. today they are keybindings.
+[[actions]]
+id = "on"
+title = "Yoke a tab alongside"
+contexts = ["tab", "workspace"]
+command = [
+  "herdr", "plugin", "pane", "open",
+  "--plugin", "dgnsrekt.yoke", "--entrypoint", "picker", "--placement", "overlay",
+]
+
 [[actions]]
 id = "reverse"
 title = "Reverse yoked views"
-contexts = ["workspace"]
+contexts = ["tab", "workspace"]
 command = ["bash", "yoke", "reverse"]
 
 [[actions]]
 id = "off"
 title = "Unyoke"
-contexts = ["workspace"]
+contexts = ["tab", "workspace"]
 command = ["bash", "yoke", "off"]
