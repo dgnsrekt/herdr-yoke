@@ -7,8 +7,19 @@ waiting on upstream.
 
 - herdr is **Apache-2.0** as of v0.8.0 (relicensed from AGPL). Fork, patch, run,
   redistribute — all fine.
-- herdr is **pure Rust**, no C toolchain in `Cargo.toml`. `cargo build --release`
-  should just work. Rust 1.96 is already on the box.
+- herdr is Rust, but **not pure Rust to build**. It vendors `libghostty-vt` and
+  compiles it with **zig**, pinned to **0.15.2** (`minimum_zig_version` in
+  `vendor/libghostty-vt/build.zig.zon`, and what their CI installs). Fedora ships
+  zig 0.16.0, which will not build a 0.15-era `build.zig`.
+  `build.rs` reads a `ZIG` env var, so the pinned toolchain lives out of the way:
+
+  ```sh
+  ~/.local/lib/zig-0.15.2/zig          # ziglang.org tarball, sha256 verified
+  ZIG=~/.local/lib/zig-0.15.2/zig cargo build --release
+  ```
+
+  Not a system package — it's a build-time pin for one repo, and it must be
+  re-checked whenever upstream bumps `minimum_zig_version`.
 - **v0.8.0 shipped 2026-08-03. We're on 0.7.5.** Already one release behind, so
   the patch gets written against `v0.8.0`, not against what's installed.
 - Release cadence is roughly **every 1–2 weeks** stable, previews in between.
@@ -65,22 +76,38 @@ Then:
 
 ## Phase 2 — sync on each release
 
-`bin/sync-herdr`, one script:
-
-```
-fetch upstream tags
-newest tag == recorded tag?  → exit 0, silently
-rebase yoke-menu onto the new tag
-cargo build --release
-run checks, install, record the tag
-```
-
-Run it **notify-only** on a systemd user timer, daily. It reports; you apply by
-hand:
+`bin/sync-herdr`, one script, two modes:
 
 ```sh
-herdr notification show "herdr v0.8.1" --body "yoke-menu needs a rebase" --sound request
+sync-herdr check    # newer release than the one we built? notify. silent otherwise.
+sync-herdr apply    # rebase onto it, build, test, install, record the tag
 ```
+
+`check` goes on a timer. One crontab line, no unit files:
+
+```
+0 9 * * * ~/Development/herdr-plugins/herdr-yoke/bin/sync-herdr check
+```
+
+It notifies through herdr itself (`herdr notification show`), falling back to
+stdout when the server isn't up. `apply` refuses on a dirty tree, verifies the
+pinned zig still matches `minimum_zig_version`, and stops on a rebase conflict
+rather than guessing.
+
+`apply` is deliberately manual, and the reason is sharper than "restarting is
+disruptive". Releases bump the socket protocol — v0.8.0 speaks 19, v0.7.5 spoke
+17, and `herdr status` reports `compatible: no` across that gap. The moment the
+new binary lands on PATH, every `herdr` CLI call against the still-running old
+server fails, **including the ones yoke itself makes**. Install and restart are
+one operation, not two:
+
+```sh
+bin/sync-herdr apply     # rebase, build, test, install
+herdr server stop        # kills panes — do it when the session is quiet
+herdr                    # back up on the patched build
+```
+
+A full release build is ~2 minutes, so this is a coffee-length operation.
 
 Notify-only, not auto-apply, for one reason: **swapping the binary means
 stopping the server, and stopping the server kills every pane process** unless
@@ -109,6 +136,7 @@ That's the whole reason it's declared now.
 | Upstream never lands it | fork is permanent, ~25 rebases/year |
 | Upstream refactors the menu code | conflicts; small surface, but real |
 | Binary swap kills running agents | plan it, don't automate it |
+| Upstream bumps `minimum_zig_version` | re-pin the zig tarball before the build works again |
 | Our patch diverges from theirs | if they land a different shape, Phase 3 is a rewrite, not a delete |
 
 ## Not doing

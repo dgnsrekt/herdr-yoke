@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# sync-herdr — keep the yoke-menu patch riding on top of upstream herdr releases.
+#
+#   sync-herdr check    is there a newer release than the one we built? notify.
+#   sync-herdr apply    rebase the patch onto it, build, test, install.
+#
+# check is what you put on a timer. apply is what you run by hand, because
+# installing swaps the binary and the next server restart kills every pane.
+set -euo pipefail
+
+REPO=${HERDR_FORK:-$HOME/Development/herdr}
+BRANCH=${HERDR_PATCH_BRANCH:-yoke-menu}
+ZIG=${ZIG:-$HOME/.local/lib/zig-0.15.2/zig}
+DEST=${HERDR_INSTALL:-$HOME/.local/bin/herdr}
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/herdr-yoke
+SEEN="$STATE/synced-tag"
+
+die() { echo "sync-herdr: $*" >&2; exit 1; }
+
+note() {
+  echo "$1${2:+ — $2}"
+  command -v herdr >/dev/null &&
+    herdr notification show "$1" ${2:+--body "$2"} --sound request >/dev/null 2>&1 || true
+}
+
+latest_tag() {
+  git -C "$REPO" fetch upstream --tags -q
+  git -C "$REPO" tag -l 'v*' --sort=-v:refname | head -1
+}
+
+# upstream pins the zig it needs; ours has to match or the build lies to us.
+check_zig() {
+  local want have
+  want=$(grep -oP 'minimum_zig_version\s*=\s*"\K[^"]+' \
+    "$REPO/vendor/libghostty-vt/build.zig.zon" 2>/dev/null || true)
+  have=$("$ZIG" version 2>/dev/null || true)
+  [ -n "$want" ] && [ "$want" != "$have" ] &&
+    note "zig mismatch" "herdr wants $want, $ZIG is $have — re-pin before building"
+  [ "$want" = "$have" ]
+}
+
+cmd_check() {
+  local latest
+  latest=$(latest_tag)
+  [ -n "$latest" ] || die "no release tags on upstream"
+  if [ "$latest" = "$(cat "$SEEN" 2>/dev/null || true)" ]; then
+    exit 0 # ponytail: silence is the point. a timer that speaks daily gets muted.
+  fi
+  note "herdr $latest" "yoke-menu is on $(cat "$SEEN" 2>/dev/null || echo 'nothing yet'); run sync-herdr apply"
+}
+
+cmd_apply() {
+  local latest
+  latest=$(latest_tag)
+  [ -n "$latest" ] || die "no release tags on upstream"
+  [ -z "$(git -C "$REPO" status --porcelain)" ] || die "$REPO is dirty — commit or stash first"
+  check_zig || die "fix the zig pin first"
+
+  git -C "$REPO" checkout -q "$BRANCH"
+  git -C "$REPO" rebase "$latest" ||
+    die "rebase onto $latest hit conflicts — resolve in $REPO, then rerun apply"
+
+  ZIG="$ZIG" cargo build --release --manifest-path "$REPO/Cargo.toml" || die "build failed"
+  ZIG="$ZIG" cargo test --release --manifest-path "$REPO/Cargo.toml" || die "tests failed"
+
+  install -m755 "$REPO/target/release/herdr" "$DEST"
+  mkdir -p "$STATE" && echo "$latest" >"$SEEN"
+  # a release can bump the socket protocol, and then the freshly installed CLI
+  # cannot talk to the server still running the old one. restart promptly.
+  note "herdr $latest installed" \
+    "restart the server now — the CLI may not match the running one, and restarting kills panes"
+  "$DEST" status | sed -n '/^server:/,/^$/p'
+}
+
+case "${1:-check}" in
+  check | apply) "cmd_$1" ;;
+  *) die "usage: sync-herdr check|apply" ;;
+esac
