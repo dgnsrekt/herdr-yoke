@@ -1,0 +1,26 @@
+id = "dgnsrekt.yoke"
+name = "yoke"
+version = "0.1.0"
+min_herdr_version = "0.7.0"
+description = "Yoke two tabs side by side. Chrome's split view, for herdr."
+platforms = ["linux", "macos"]
+
+[[panes]]
+id = "picker"
+title = "Yoke a tab"
+placement = "popup"
+width = "50%"
+height = 20
+command = ["bash", "yoke", "on"]
+
+[[actions]]
+id = "reverse"
+title = "Reverse yoked views"
+contexts = ["workspace"]
+command = ["bash", "yoke", "reverse"]
+
+[[actions]]
+id = "off"
+title = "Unyoke"
+contexts = ["workspace"]
+command = ["bash", "yoke", "off"]

@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# yoke — pair two herdr tabs side by side. chrome's split view, for herdr.
+set -euo pipefail
+
+HERDR=${HERDR_BIN_PATH:-herdr}
+STATE=${HERDR_PLUGIN_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/herdr-yoke}
+
+# candidate tabs to yoke: same workspace, not this tab, exactly one pane.
+# ponytail: single-pane only. a yoke holds two, not two-and-a-half.
+CANDIDATES='.result.tabs
+  | map(select(.workspace_id == $w and .tab_id != $t and .pane_count == 1))
+  | .[] | "\(.tab_id)\t\(.label)"'
+
+die() { echo "yoke: $*" >&2; exit 1; }
+panes() { "$HERDR" pane list | jq -c '.result.panes'; }
+tab_panes() { panes | jq -c --arg t "$1" 'map(select(.tab_id == $t))'; }
+tab_of() { panes | jq -r --arg p "$1" 'map(select(.pane_id == $p))[0].tab_id // empty'; }
+statefile() { echo "$STATE/${1//:/-}.json"; }
+
+# our own pane when invoked as an action; the focused one when invoked from a popup
+# (popups are session resources and have no pane id of their own).
+host_pane() {
+  [ -n "${HERDR_PANE_ID:-}" ] && { echo "$HERDR_PANE_ID"; return; }
+  panes | jq -r 'map(select(.focused))[0].pane_id // empty'
+}
+
+# resolves host pane + tab, sets HP/HT/HW. dies if there is no pane to act from.
+locate() {
+  HP=$(host_pane); [ -n "$HP" ] || die "no focused pane"
+  HT=$(tab_of "$HP"); [ -n "$HT" ] || die "pane $HP has no tab"
+  HW=${HT%%:*}
+}
+
+# the two panes of a yoked tab. non-zero unless there are exactly two.
+yoked_panes() {
+  local ids
+  ids=$(tab_panes "$1" | jq -r 'map(.pane_id) | @tsv')
+  [ "$(wc -w <<<"$ids")" -eq 2 ] || return 1
+  echo "$ids"
+}
+
+cmd_on() {
+  locate
+  [ "$(tab_panes "$HT" | jq length)" -eq 1 ] || die "this tab is already yoked — 'yoke off' first"
+
+  local pick
+  pick=$("$HERDR" tab list | jq -r --arg w "$HW" --arg t "$HT" "$CANDIDATES" |
+    fzf -d '\t' --with-nth=2.. --reverse --prompt='yoke > ' \
+        --header='choose a tab to yoke alongside') || exit 0
+  [ -n "$pick" ] || exit 0
+
+  local gt=${pick%%$'\t'*} label=${pick#*$'\t'} guest
+  guest=$(tab_panes "$gt" | jq -c '.[0]')
+  "$HERDR" pane move "$(jq -r .pane_id <<<"$guest")" \
+    --tab "$HT" --split right --target-pane "$HP" --ratio 0.5 >/dev/null
+
+  # terminal_id, not pane_id: pane ids compact when panes close, terminal ids don't.
+  mkdir -p "$STATE"
+  jq -n --arg tm "$(jq -r .terminal_id <<<"$guest")" --arg l "$label" \
+    '{terminal_id: $tm, label: $l}' >"$(statefile "$HT")"
+}
+
+cmd_reverse() {
+  locate
+  local ids a b
+  ids=$(yoked_panes "$HT") || die "this tab is not yoked"
+  read -r a b <<<"$ids"
+  "$HERDR" pane swap --source-pane "$a" --target-pane "$b" >/dev/null
+}
+
+cmd_off() {
+  locate
+  yoked_panes "$HT" >/dev/null || die "this tab is not yoked"
+
+  local f guest label=""
+  f=$(statefile "$HT")
+  if [ -f "$f" ]; then
+    label=$(jq -r .label "$f")
+    guest=$(tab_panes "$HT" |
+      jq -r --arg tm "$(jq -r .terminal_id "$f")" \
+        'map(select(.terminal_id == $tm))[0].pane_id // empty')
+  fi
+  # ponytail: no state (yoked by hand, or state lost) — evict whichever pane isn't ours.
+  [ -n "${guest:-}" ] || guest=$(tab_panes "$HT" |
+    jq -r --arg p "$HP" 'map(select(.pane_id != $p))[0].pane_id')
+
+  local new
+  new=$("$HERDR" pane move "$guest" --new-tab |
+    jq -r '.result.move_result.created_tab.tab_id // empty')
+  if [ -n "$label" ] && [ -n "$new" ]; then
+    "$HERDR" tab rename "$new" "$label" >/dev/null
+  fi
+  # chrome's "separate views" leaves you on the tab you were using. so do we.
+  "$HERDR" tab focus "$HT" >/dev/null
+  rm -f "$f"
+}
+
+cmd_selftest() {
+  local fixture out
+  fixture='{"result":{"tabs":[
+    {"tab_id":"w1:t1","label":"me",   "workspace_id":"w1","pane_count":1},
+    {"tab_id":"w1:t2","label":"ok",   "workspace_id":"w1","pane_count":1},
+    {"tab_id":"w1:t3","label":"split","workspace_id":"w1","pane_count":2},
+    {"tab_id":"w2:t1","label":"other","workspace_id":"w2","pane_count":1}]}}'
+  out=$(jq -r --arg w w1 --arg t w1:t1 "$CANDIDATES" <<<"$fixture")
+  [ "$out" = "$(printf 'w1:t2\tok')" ] || { echo "FAIL candidates: $out" >&2; exit 1; }
+  [ "$(statefile w1:t1)" = "$STATE/w1-t1.json" ] || { echo "FAIL statefile" >&2; exit 1; }
+  echo "ok"
+}
+
+case "${1:-}" in
+  on | reverse | off | selftest) "cmd_$1" ;;
+  *) die "usage: yoke on|reverse|off" ;;
+esac
