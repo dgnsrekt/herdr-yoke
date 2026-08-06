@@ -1,7 +1,13 @@
 id = "dgnsrekt.yoke"
 name = "yoke"
 version = "0.1.0"
-min_herdr_version = "0.7.0"
+# 0.8.0, and each of these is a hard floor rather than a soft one:
+#   - `placement = "popup"` arrived in 0.7.4; on anything older it is an unknown
+#     enum variant and the whole manifest fails to parse, so the plugin will not
+#     install at all rather than degrade.
+#   - relative plugin commands (`["bash", "yoke", ...]`) only resolve from the
+#     plugin root as of 0.8.0 (herdrdev/herdr#1949).
+min_herdr_version = "0.8.0"
 description = "Yoke two tabs side by side. Chrome's split view, for herdr."
 platforms = ["linux", "macos"]
 
@@ -13,19 +19,26 @@ width = "50%"
 height = 20
 command = ["bash", "yoke", "on"]
 
-# `on` needs a tty for the picker, so the action opens the declared pane rather
-# than running fzf headless. no --placement: the manifest says popup, and a popup
-# is session-modal instead of a pane in the tab. an overlay would join the tab and
-# `yoke on` would count itself as the second pane and refuse.
+# `toggle` is the one you bind. It reads the tab and picks: picker when the tab
+# holds one pane, unyoke when it holds two. Bind `on`/`off` directly and you get
+# "already yoked" / "not yoked" errors depending on which way the tab is facing.
+[[actions]]
+id = "toggle"
+title = "Yoke or unyoke this tab"
+command = ["bash", "yoke", "toggle"]
+
+# `on` needs a tty for the picker, so it opens the declared pane rather than
+# running fzf headless. No --placement: the manifest says popup, and a popup is
+# session-modal rather than a pane in the tab. An overlay would join the tab, and
+# then `yoke on` would count itself as the second pane and refuse.
 #
-# `when` gates each action on the right-clicked tab, the way Chrome offers
-# "Add tab to new split view" on an unsplit tab and the arrange options on a
-# split one. Stock herdr ignores the field and shows all three.
+# `contexts` is declared for the day herdr renders plugin actions in right-click
+# menus (herdrdev/herdr discussion #1672). herdr parses the field today and
+# stores it, but nothing draws it, so for now these are keybinding-only too.
 [[actions]]
 id = "on"
 title = "Yoke a tab alongside"
 contexts = ["tab"]
-when = "single_pane"
 command = [
   "herdr", "plugin", "pane", "open",
   "--plugin", "dgnsrekt.yoke", "--entrypoint", "picker",
@@ -35,21 +48,10 @@ command = [
 id = "reverse"
 title = "Reverse yoked views"
 contexts = ["tab"]
-when = "split_panes"
 command = ["bash", "yoke", "reverse"]
 
 [[actions]]
 id = "off"
 title = "Unyoke"
 contexts = ["tab"]
-when = "split_panes"
 command = ["bash", "yoke", "off"]
-
-# Keyboard-only, on purpose. No `contexts` means it matches no menu (an empty
-# list never contains the menu's context), so it stays out of the tidy pair
-# above — but keybindings look actions up by id, so a key still finds it.
-# It exists because keys bypass `when`: bound `on` would error on a yoked tab.
-[[actions]]
-id = "toggle"
-title = "Yoke or unyoke this tab"
-command = ["bash", "yoke", "toggle"]
