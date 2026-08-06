@@ -9,6 +9,9 @@ prefix+y     yoke a tab alongside this one
 prefix+y     unyoke it
 ```
 
+▶︎ **48-second walkthrough** — [watch on X](https://x.com/DGNSREKT/status/2085489998132896205)
+· [download](https://github.com/dgnsrekt/herdr-yoke/releases/download/v0.1.0/yoke-demo.mp4)
+
 Same key both ways. It reads the tab and does the only sensible thing: picker if
 you're alone, unyoke if you're paired. There is no menu to learn and no direction
 to remember — just a word and its opposite.
