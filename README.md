@@ -1,21 +1,22 @@
 # yoke
 
-Yoke two tabs side by side. Chrome's split view, for [herdr](https://herdr.dev).
+**get yoked** — two tabs, side by side, one key.
 
-A yoke binds exactly two animals side by side to work as one. Same idea: pick a
-second tab, it comes to sit next to this one. Unyoke and it goes back to being
-its own tab, name intact.
+```
+prefix+y     yoke a tab alongside this one
+prefix+y     unyoke it
+```
+
+Same key both ways. It reads the tab and does the only sensible thing: picker if
+you're alone, unyoke if you're paired. There is no menu to learn and no direction
+to remember — just a word and its opposite.
+
+A yoke binds exactly two animals side by side to work as one. Pick a second tab,
+it comes to sit next to this one. Unyoke and it goes back to being its own tab,
+name intact.
 
 herdr already has panes. What it doesn't have is a *pairing between two existing
 tabs* — the thing Chrome's split view actually is. That's this.
-
-```
-prefix+y        yoke a tab alongside this one — or unyoke, if it's already split
-prefix+alt+y    swap which side is which
-```
-
-One key does both directions. It reads the tab and picks: picker when the tab
-holds one pane, unyoke when it holds two.
 
 ## Install
 
@@ -25,8 +26,8 @@ herdr plugin install dgnsrekt/herdr-yoke
 
 Requires herdr **0.8.0+**, plus `fzf` and `jq`.
 
-Then add the keys to `~/.config/herdr/config.toml` and run
-`herdr server reload-config` — no restart, panes untouched:
+Add the keys to `~/.config/herdr/config.toml`, then `herdr server reload-config`
+— no restart, panes untouched:
 
 ```toml
 [[keys.command]]
@@ -45,21 +46,42 @@ description = "reverse yoked views"
 `prefix+y` and `prefix+alt+y` are unclaimed in herdr's defaults. If you've taken
 them, `a b d f i m t u` are also free.
 
-## What it does
+## How it works
 
-`toggle` on an unsplit tab opens an fzf picker of the other single-pane tabs in
-the workspace; choosing one moves its pane in beside yours as a 50/50 right
-split, and remembers where it came from. `toggle` on a split tab moves that pane
-back out to a fresh tab and restores its label. `reverse` is a plain pane swap.
+On an unsplit tab, `prefix+y` opens an fzf picker of the other single-pane tabs
+in the workspace. Choose one and its pane moves in beside yours as a 50/50 right
+split — the live pane, not a respawn, so whatever was running keeps running.
+
+On a yoked tab, `prefix+y` moves the guest back out to its own tab and restores
+its label. `prefix+alt+y` swaps which side is which.
 
 The guest is tracked by `terminal_id`, not `pane_id` — pane ids compact when
-panes close, terminal ids don't. So the pairing survives you closing other
-things.
+panes close, terminal ids don't. The pairing survives you closing other things.
+
+## How it differs
+
+herdr has two good plugins that move panes around, and if you want a full
+relocation toolkit you should use one of them:
+
+- [herdr-pane-mover](https://github.com/osamahbeig/herdr-pane-mover) — overlay
+  menu: move this pane to another tab, workspace, or new tab; re-split
+  side-by-side or stacked; swap with a neighbor.
+- [drovr](https://github.com/AVGVSTVS96/herdr-drovr) — move a whole tab to
+  another workspace, or a pane into any tab, via an fzf panel.
+
+Both are **pane-centric and one-way**: take this pane, put it there, chosen from
+a menu of operations. You decide the operation, then the destination.
+
+yoke is **tab-centric and reversible**. The pair is a thing with a lifecycle: it
+remembers where the guest came from and puts it back. That "un-" is the entire
+point, and it's why one key can do both directions.
+
+Do less, remember less.
 
 ## Limits
 
-- **Two, and only two.** `on` offers single-pane tabs only, and refuses if your
-  tab is already yoked. That's the point of the name.
+- **Two, and only two.** The picker offers single-pane tabs only, and refuses if
+  your tab is already yoked. That's the point of the name.
 - **Same workspace only.** Cross-workspace yoking is possible (`pane move
   --workspace`) but the picker doesn't offer it.
 - **Vertical only.** No orientation toggle. Chrome has one; add it if you want it.
@@ -81,8 +103,9 @@ ContextMenuKind::Tab { .. } => &["New tab", "Rename", "Close"],
 `ContextMenuState::items()` returns `&'static [&'static str]`, and nothing in
 `src/ui/menus.rs` or `src/app/input/modal.rs` consults the plugin registry. herdr
 *does* parse and store `contexts = ["tab"]` on a plugin action — the field just
-has no renderer. So this plugin declares it, and the entries appear for free if
-that ever lands.
+has no renderer. This plugin declares it anyway, so the entries appear for free
+if that ever lands. (herdr-pane-mover reached the same conclusion independently
+and ships an overlay for the same reason.)
 
 If you want it today, there's a working implementation:
 [dgnsrekt/herdr@plugin-menu](https://github.com/dgnsrekt/herdr/tree/plugin-menu)
