@@ -13,16 +13,17 @@ width = "50%"
 height = 20
 command = ["bash", "yoke", "on"]
 
-# `on` needs a tty for the picker, so the action opens the picker pane instead of
-# running fzf headless. contexts include "tab" so these land in the tab context
-# menu the day herdr surfaces plugin actions there. today they are keybindings.
+# `on` needs a tty for the picker, so the action opens the declared pane rather
+# than running fzf headless. no --placement: the manifest says popup, and a popup
+# is session-modal instead of a pane in the tab. an overlay would join the tab and
+# `yoke on` would count itself as the second pane and refuse.
 [[actions]]
 id = "on"
 title = "Yoke a tab alongside"
 contexts = ["tab", "workspace"]
 command = [
   "herdr", "plugin", "pane", "open",
-  "--plugin", "dgnsrekt.yoke", "--entrypoint", "picker", "--placement", "overlay",
+  "--plugin", "dgnsrekt.yoke", "--entrypoint", "picker",
 ]
 
 [[actions]]
