@@ -44,3 +44,12 @@ title = "Unyoke"
 contexts = ["tab"]
 when = "split_panes"
 command = ["bash", "yoke", "off"]
+
+# Keyboard-only, on purpose. No `contexts` means it matches no menu (an empty
+# list never contains the menu's context), so it stays out of the tidy pair
+# above — but keybindings look actions up by id, so a key still finds it.
+# It exists because keys bypass `when`: bound `on` would error on a yoked tab.
+[[actions]]
+id = "toggle"
+title = "Yoke or unyoke this tab"
+command = ["bash", "yoke", "toggle"]

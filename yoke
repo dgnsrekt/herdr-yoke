@@ -95,6 +95,20 @@ cmd_off() {
   rm -f "$f"
 }
 
+# one gesture for the keyboard. the menu can afford two labelled entries because
+# `when` hides the wrong one; a keybinding cannot — herdr runs plugin actions from
+# keys without evaluating `when` — so a bound `on` would just error on a tab that
+# is already yoked. this reads the tab instead and does the only sensible thing.
+cmd_toggle() {
+  locate
+  if yoked_panes "$HT" >/dev/null 2>&1; then
+    cmd_off
+  else
+    "$HERDR" plugin pane open \
+      --plugin dgnsrekt.yoke --entrypoint picker >/dev/null
+  fi
+}
+
 cmd_selftest() {
   local fixture out
   fixture='{"result":{"tabs":[
@@ -109,6 +123,6 @@ cmd_selftest() {
 }
 
 case "${1:-}" in
-  on | reverse | off | selftest) "cmd_$1" ;;
-  *) die "usage: yoke on|reverse|off" ;;
+  on | reverse | off | toggle | selftest) "cmd_$1" ;;
+  *) die "usage: yoke on|reverse|off|toggle" ;;
 esac
