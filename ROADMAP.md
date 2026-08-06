@@ -61,7 +61,7 @@ dgnsrekt/herdr           fork of herdrdev/herdr
 One commit, not a merge history. Rebasing a single commit onto a tag is a
 two-minute operation and conflicts point straight at what upstream changed.
 
-The patch as built (+216/−13, 5 files) — note it does **not** change `items()`,
+The patch as built (+434/−13, 9 files) — note it does **not** change `items()`,
 which was the original plan. Leaving that signature alone means every existing
 menu test still asserts against the built-in lists untouched:
 
@@ -72,9 +72,30 @@ menu test still asserts against the built-in lists untouched:
 - `src/app/input/modal.rs` — any index past `items().len()` dispatches to the
   plugin, focusing the clicked target first so the plugin sees the tab you
   right-clicked, and reporting `context_menu` as the invocation source.
+- `src/api/schema/plugins.rs`, `src/app/api/plugins/manifest.rs` — the optional
+  `when` precondition (`single_pane` / `split_panes`), parsed like `contexts`
+  and evaluated in `plugin_menu_actions` against the clicked tab's pane count.
 
 Because `PluginActionContext` already ships as
 `global | workspace | tab | pane | selection`, one patch lights up all five.
+
+**The patch never touches `docs/next/api/herdr-api.schema.json`.** `when` is
+`#[schemars(skip)]` and `PluginActionCondition` derives no `JsonSchema`, so that
+generated artifact stays byte-identical and the drift test passes with no
+regeneration. Upstream rewrites that file on any schema change of their own;
+staying out of it removes a conflict from every future rebase — and, worse than a
+conflict, a stale copy would fail the drift test on our side only, which the gate
+reads as a regression and refuses to install.
+
+Two traps worth remembering when this gets rebased:
+
+- `Workspace` derefs to the **active** tab, so `ws.layout.pane_count()` silently
+  answers for the wrong tab. Go through `ws.tabs.get(tab_idx)`. There is a
+  regression test (`condition_reads_the_clicked_tab_not_the_active_one`) that
+  fails if someone "simplifies" it back.
+- Test fixtures are built with `serde_json::from_value`, deliberately — a struct
+  literal breaks every time upstream adds a field, and this patch is rebased onto
+  every release.
 
 ## Phase 2 — sync on each release ✅
 
@@ -158,18 +179,30 @@ The plugin itself needs **no changes** — it already declares
 `contexts = ["tab", "workspace"]`, which is what the official fix would consume.
 That's the whole reason it's declared now.
 
+## Resolved
+
+- ~~"Unyoke" and "Reverse" appear on every tab~~ — the patch now carries an
+  optional `when` precondition on plugin actions (`single_pane` / `split_panes`),
+  checked against the pane count of the tab you right-clicked. One item on an
+  unsplit tab, the other two on a split one, never both sets. Generic: herdr
+  knows nothing about yoke.
+- ~~Menu order is alphabetical~~ — moot. The two states are disjoint now, and
+  id-sort happens to give "Unyoke" above "Reverse yoked views", matching Chrome.
+
 ## Known rough edges
 
-- **"Unyoke" and "Reverse" appear on every tab**, including un-yoked ones, where
-  they just log `this tab is not yoked`. Chrome greys them out; herdr's menu has
-  no disabled-item concept. Fixing it means teaching the menu about plugin
-  *state*, not just plugin *actions* — a real design question, not a tweak.
-- **Menu order is alphabetical by action id** (`off`, `on`, `reverse`), so
-  "Unyoke" sits above "Yoke a tab alongside". Chrome puts the create action
-  first.
+- **A hand-split tab counts as yoked**, because the gate is pane count, not yoke
+  ownership. Both commands work there; only the labels presume. Tracking true
+  ownership would need the plugin to report managed tabs back to herdr — new API
+  surface on both sides, plus state that can drift. Deliberately not done.
+- **`split_panes` means two *or more***, but `off`/`reverse` require exactly two.
+  A 3-pane tab offers "Unyoke" and then declines with a toast.
 - **The picker must be a `popup`, never an `overlay`.** An overlay joins the tab
   as a real pane, so `yoke on` counts itself as the second pane and refuses
   before anything draws. Don't pass `--placement` and override the manifest.
+- **herdr's suite has order-dependent tests.** The gate diffs one run against one
+  baseline run, so a flake looks like a regression — it re-runs each suspect
+  alone before accusing the patch. Without that it false-alarms on most syncs.
 
 ## Risks worth naming
 

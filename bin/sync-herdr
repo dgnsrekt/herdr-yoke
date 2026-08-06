@@ -87,8 +87,23 @@ run_tests() {
   git -C "$REPO" stash pop -q 2>/dev/null || true
 
   new=$(comm -23 <(echo "$ours") <(echo "$theirs"))
-  [ -z "$new" ] || die "the patch breaks tests that pass on stock $1:"$'\n'"$new"
-  echo "sync-herdr: same failures as stock $1, none introduced by the patch" >&2
+  if [ -n "$new" ]; then
+    # Both sides above are ONE run each of a suite with order-dependent tests,
+    # so a test that flaked in our run but not the baseline's looks identical to
+    # a regression. Re-run each suspect alone before accusing the patch: a test
+    # that passes in isolation was never ours to break.
+    local suspect real=""
+    while read -r suspect; do
+      [ -n "$suspect" ] || continue
+      if cargo_in_repo test --release "$suspect" </dev/null >/dev/null 2>&1; then
+        echo "sync-herdr: $suspect passes alone — flaky, not a regression" >&2
+      else
+        real="$real$suspect"$'\n'
+      fi
+    done <<<"$new"
+    [ -z "$real" ] || die "the patch breaks tests that pass on stock $1:"$'\n'"$real"
+  fi
+  echo "sync-herdr: no failures introduced by the patch" >&2
 }
 
 # swap the running server for the installed binary without dropping panes.

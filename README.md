@@ -49,21 +49,46 @@ description = "unyoke"
 
 ## Why not the right-click menu?
 
-Chrome puts this in the tab context menu. herdr's tab menu is hardcoded in core
-— `src/app/state.rs`:
+Chrome puts this in the tab context menu. Stock herdr's tab menu is hardcoded in
+core — `src/app/state.rs`:
 
 ```rust
 ContextMenuKind::Tab { .. } => &["New tab", "Rename", "Close"],
 ```
 
-`ContextMenuState::items()` returns `&'static [&'static str]`, and there are
-zero plugin references anywhere in `src/ui/menus.rs` or `src/app/input/modal.rs`.
-No plugin can reach that menu today.
+`ContextMenuState::items()` returns `&'static [&'static str]`, and there are zero
+plugin references in `src/ui/menus.rs` or `src/app/input/modal.rs`. No plugin can
+reach that menu on a stock build — even though herdr already *accepts*
+`contexts = ["tab"]` and ships `global | workspace | tab | pane | selection` in
+its API schema. The field is parsed and never rendered.
 
-herdr *does* already accept `contexts = ["tab"]` on a plugin action (it's in the
-0.7.5 API schema: `global | workspace | tab | pane | selection`), so this
-plugin declares it. The day herdr renders tab-context plugin actions in that
-menu, yoke shows up there with no changes.
+So yoke runs on a patched herdr: [dgnsrekt/herdr, branch `yoke-menu`](https://github.com/dgnsrekt/herdr/tree/yoke-menu),
+one commit rebased onto each release. See [ROADMAP.md](ROADMAP.md) for why that
+is a fork rather than a PR, and `bin/sync-herdr` for keeping it current.
+
+**On stock herdr the plugin still installs and works** — you just drive it from
+keybindings instead of the menu. Unknown manifest keys are ignored, so nothing
+breaks.
+
+### The `when` field
+
+The fork adds one optional key to `[[actions]]`, so an action can declare when it
+is worth offering:
+
+```toml
+[[actions]]
+id = "on"
+contexts = ["tab"]
+when = "single_pane"     # or "split_panes"; omit for always
+```
+
+It is checked against the pane count of the tab you right-clicked. That is what
+makes the menu behave like Chrome's — "Yoke a tab alongside" on an unsplit tab,
+"Unyoke" and "Reverse yoked views" on a split one, never both sets at once. An
+action whose menu has no tab to judge (a workspace menu) stays hidden, since a
+precondition that can't be evaluated can't be said to hold.
+
+It is a generic mechanism — nothing in herdr knows what yoke is.
 
 ## What it does
 
@@ -84,9 +109,14 @@ things.
 - **Vertical only.** No orientation toggle. Chrome has one; add it when you want it.
 - **The tab id changes on unyoke.** herdr drops the emptied tab, so `off`
   creates a new one and renames it. The label comes back; the id doesn't.
-- **No right-click menu.** See above. Wants a herdr core change.
-- **`on` opens the picker as an overlay pane** because a plugin action runs
-  headless and fzf needs a tty. Overlay closes when you pick or hit Esc.
+- **A hand-split tab counts as yoked.** The menu gates on pane count, not on
+  whether yoke made the pair. Both commands do work there — Unyoke moves the
+  second pane out, Reverse swaps sides — the labels just presume yoke's doing.
+- **`split_panes` means two *or more*.** `off` and `reverse` require exactly two,
+  so a 3-pane tab offers "Unyoke" and then declines with a toast.
+- **`on` opens the picker as a popup, never an overlay.** An overlay joins the
+  tab as a real pane, and then `yoke on` counts itself as the second pane and
+  refuses. Don't pass `--placement` and override the manifest.
 
 ## Test
 

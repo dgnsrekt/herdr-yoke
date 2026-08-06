@@ -17,10 +17,15 @@ command = ["bash", "yoke", "on"]
 # than running fzf headless. no --placement: the manifest says popup, and a popup
 # is session-modal instead of a pane in the tab. an overlay would join the tab and
 # `yoke on` would count itself as the second pane and refuse.
+#
+# `when` gates each action on the right-clicked tab, the way Chrome offers
+# "Add tab to new split view" on an unsplit tab and the arrange options on a
+# split one. Stock herdr ignores the field and shows all three.
 [[actions]]
 id = "on"
 title = "Yoke a tab alongside"
-contexts = ["tab", "workspace"]
+contexts = ["tab"]
+when = "single_pane"
 command = [
   "herdr", "plugin", "pane", "open",
   "--plugin", "dgnsrekt.yoke", "--entrypoint", "picker",
@@ -29,11 +34,13 @@ command = [
 [[actions]]
 id = "reverse"
 title = "Reverse yoked views"
-contexts = ["tab", "workspace"]
+contexts = ["tab"]
+when = "split_panes"
 command = ["bash", "yoke", "reverse"]
 
 [[actions]]
 id = "off"
 title = "Unyoke"
-contexts = ["tab", "workspace"]
+contexts = ["tab"]
+when = "split_panes"
 command = ["bash", "yoke", "off"]
