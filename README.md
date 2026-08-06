@@ -2,6 +2,8 @@
 
 **get yoked** — two tabs, side by side, one key.
 
+![yoke: prefix+y pairs two tabs side by side, prefix+y puts them back](assets/yoke.gif)
+
 ```
 prefix+y     yoke a tab alongside this one
 prefix+y     unyoke it
@@ -123,6 +125,10 @@ worth it for a gesture `prefix+y` already covers. Upstream discussion:
 Covers the candidate filter and state paths without touching a live session. The
 rest is verified by hand against a running herdr — yoke → reverse → unyoke
 round-trips with the label restored.
+
+`assets/make_gif.sh <screencast.mp4>` rebuilds the README loop. The trim points
+are specific to the take it was cut from; the crop, palette settings and the
+crossfade-back-to-frame-one trick are the reusable parts.
 
 ## Prior art
 
