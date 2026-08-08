@@ -31,6 +31,9 @@ herdr plugin install dgnsrekt/herdr-yoke
 
 Requires herdr **0.8.0+**, plus `fzf` and `jq`.
 
+> **The picker flashes open and shuts again?** One of those two is missing. Run
+> `./yoke on` from a shell and it will name the one it can't find.
+
 Add the keys to `~/.config/herdr/config.toml`, then `herdr server reload-config`
 — no restart, panes untouched:
 
