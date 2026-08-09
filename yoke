@@ -12,6 +12,15 @@ CANDIDATES='.result.tabs
   | .[] | "\(.tab_id)\t\(.label)"'
 
 die() { echo "yoke: $*" >&2; exit 1; }
+
+# the picker runs in a popup, so a missing binary is invisible: the pane opens,
+# the pipeline dies, the pane closes. looks exactly like a popup that refuses to
+# stay open. say which one is missing instead.
+need() {
+  command -v "$1" >/dev/null ||
+    die "$1 is not installed — 'brew install $1', or your distro's package manager"
+}
+
 panes() { "$HERDR" pane list | jq -c '.result.panes'; }
 tab_panes() { panes | jq -c --arg t "$1" 'map(select(.tab_id == $t))'; }
 tab_of() { panes | jq -r --arg p "$1" 'map(select(.pane_id == $p))[0].tab_id // empty'; }
@@ -40,13 +49,22 @@ yoked_panes() {
 }
 
 cmd_on() {
+  need fzf
   locate
   [ "$(tab_panes "$HT" | jq length)" -eq 1 ] || die "this tab is already yoked — 'yoke off' first"
 
-  local pick
+  local pick rc=0
   pick=$("$HERDR" tab list | jq -r --arg w "$HW" --arg t "$HT" "$CANDIDATES" |
     fzf -d '\t' --with-nth=2.. --reverse --prompt='yoke > ' \
-        --header='choose a tab to yoke alongside') || exit 0
+        --header='choose a tab to yoke alongside') || rc=$?
+  # a bare `|| exit 0` here read every failure as "user pressed esc" and closed
+  # the popup silently — including fzf missing entirely. only 130 (esc/ctrl-c)
+  # and 1 (nothing matched) mean never mind; the rest is worth a word.
+  case $rc in
+    0) ;;
+    1 | 130) exit 0 ;;
+    *) die "picker failed (exit $rc)" ;;
+  esac
   [ -n "$pick" ] || exit 0
 
   local gt=${pick%%$'\t'*} label=${pick#*$'\t'} guest
@@ -123,6 +141,6 @@ cmd_selftest() {
 }
 
 case "${1:-}" in
-  on | reverse | off | toggle | selftest) "cmd_$1" ;;
+  on | reverse | off | toggle | selftest) need jq; "cmd_$1" ;;
   *) die "usage: yoke on|reverse|off|toggle" ;;
 esac
